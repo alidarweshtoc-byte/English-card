@@ -207,13 +207,9 @@ service cloud.firestore {
 
     // 4. Email-Keyed User Profiles & Synced Study Data (/users/{email.trim().toLowerCase()})
     match /users/{userEmail} {
-      allow get: if isValidEmailDocId(userEmail)
-        && existing().email is string
-        && existing().username is string;
+      allow get: if isValidEmailDocId(userEmail) && isVerifiedEmailOwner(userEmail);
 
-      allow list: if existing().email is string
-        && existing().username is string
-        && existing().xp is number;
+      allow list: if false;
 
       allow create: if isVerifiedEmailOwner(userEmail)
         && isValidEmailDocId(userEmail)
@@ -257,14 +253,13 @@ service cloud.firestore {
     // 5. Public PII-Free Leaderboard (Atomically synced with /users/{userEmail})
     match /leaderboard/{userId} {
       allow get: if isValidId(userId)
-        && existing().xp is number
-        && existing().uid is string;
+        && (
+          (resource == null && isVerifiedUser() && isOwner(userId))
+          || (resource != null && existing().xp is number && existing().uid is string)
+        );
 
-      allow list: if existing().xp is number
-        && existing().xp >= 0
-        && existing().wordsCount is number
-        && existing().wordsCount >= 0
-        && existing().uid is string;
+      allow list: if existing().xp >= 0
+        && request.query.limit <= 500;
 
       allow create: if isVerifiedUser()
         && isValidId(userId)
@@ -304,7 +299,6 @@ service cloud.firestore {
         && request.auth.uid in existing().participantIds;
 
       allow list: if isSignedIn()
-        && existing().participantIds is list
         && request.auth.uid in existing().participantIds;
 
       allow create: if isVerifiedUser()
@@ -352,7 +346,6 @@ service cloud.firestore {
           && request.auth.uid in existing().participantIds;
 
         allow list: if isSignedIn()
-          && existing().participantIds is list
           && request.auth.uid in existing().participantIds;
 
         allow create: if isVerifiedUser()

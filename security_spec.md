@@ -5,9 +5,10 @@
    - Every `/users/{userEmail}` document uses the lowercased, trimmed user email as its Document ID (`userEmail == userEmail.lower()`).
    - Writes (`create`, `update`, `delete`) are strictly restricted to verified Firebase Auth owners whose token email matches `userEmail` (`request.auth != null && request.auth.token.email_verified == true && request.auth.token.email.lower() == userEmail`).
    - Documents store profile metadata, XP/level/progress, `lastSyncAt`, and lightweight custom words (no audio recordings and no built-in dictionary duplication).
-   - Reads (`get`, `list`) validate document structure (`existing().email is string && existing().username is string && existing().xp is number`) so subscriber counts, leaderboard rankings, and account restoration operate consistently on startup and refresh.
+   - `get` on `/users/{userEmail}` is restricted strictly to verified email owners (`isVerifiedEmailOwner(userEmail)`), preventing cross-tenant PII lookups; `list` on `/users` is completely disabled (`allow list: if false;`), while public rankings and subscriber counts read exclusively from the PII-free `/leaderboard/{userId}` collection via bounded `xp >= 0` queries.
 2. **Public PII-Free Leaderboard (`/leaderboard/{userId}`)**:
    - `/leaderboard/{userId}` MUST NEVER contain `email`, phone, or private files.
+   - `list` queries on `/leaderboard` strictly require `resource.data.xp >= 0` and `request.query.limit <= 500`.
    - Writes to `/leaderboard/{userId}` must strictly enforce `existsAfter(/databases/$(database)/documents/users/$(request.auth.token.email.lower()))` so leaderboard entries are atomically synchronized with the email-keyed user document.
    - `xp`, `wordsCount`, `masteredCount`, `totalReviews`, `streak`, `levelNumber` are strictly bounded (`masteredCount <= wordsCount`, `xp >= 0`).
 3. **Immutability & Temporal Integrity**:
